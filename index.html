@@ -60,6 +60,12 @@
             font-weight: 600;
             text-shadow: 0 0 10px rgba(255, 0, 255, 0.6);
         }
+        .coin-hud {
+            color: #ffd700;
+            font-size: 13px;
+            font-weight: 700;
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.7);
+        }
         .hud-actions {
             display: flex;
             gap: 8px;
@@ -180,8 +186,9 @@
         }
         .lvl-btn span {
             font-size: 10px;
-            opacity: 0.75;
+            opacity: 0.8;
             font-weight: 500;
+            color: #ffd700;
         }
         .btn-stack {
             display: flex;
@@ -215,7 +222,9 @@
         }
         .stats-row {
             display: flex;
-            gap: 16px;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
             margin-bottom: 12px;
             color: #cbd5ff;
             font-size: 13px;
@@ -240,6 +249,7 @@
                 <div class="hud-group">
                     <div class="score-box" id="level-label">УРОВЕНЬ 1</div>
                     <div class="best-box">ОЧКИ: <span id="current-score">0</span> | РЕКОРД: <span id="best-score">0</span></div>
+                    <div class="coin-hud">🪙 CS: <span id="level-coins">0</span> / <span id="level-coins-total">15</span></div>
                 </div>
                 <div class="hud-actions">
                     <button type="button" class="icon-btn" id="sound-btn">🔊</button>
@@ -255,10 +265,11 @@
     <!-- Главная страница -->
     <div class="overlay" id="home-overlay">
         <h1>NEON DASH</h1>
-        <div class="sub-title">50 уровней • Плавный рост сложности</div>
+        <div class="sub-title">50 уровней • Монеты CS • Воронка времени</div>
         <div class="stats-row">
             <div>🏆 Рекорд: <span id="home-best">0</span></div>
-            <div>✅ Пройдено: <span id="home-done">0</span>/50</div>
+            <div>🪙 CS: <span id="home-coins">0</span></div>
+            <div>✅ <span id="home-done">0</span>/50</div>
         </div>
         <div class="page-tabs" id="page-tabs"></div>
         <div class="levels-grid" id="levels-grid"></div>
@@ -314,7 +325,10 @@
         const levelLabel = document.getElementById('level-label');
         const scoreEl = document.getElementById('current-score');
         const bestEl = document.getElementById('best-score');
+        const levelCoinsEl = document.getElementById('level-coins');
+        const levelCoinsTotalEl = document.getElementById('level-coins-total');
         const homeBestEl = document.getElementById('home-best');
+        const homeCoinsEl = document.getElementById('home-coins');
         const homeDoneEl = document.getElementById('home-done');
         const pauseSubtitle = document.getElementById('pause-subtitle');
         const resultTitle = document.getElementById('result-title');
@@ -343,7 +357,7 @@
         function buildLevels(count) {
             const arr = [];
             for (let i = 1; i <= count; i++) {
-                const t = (i - 1) / (count - 1); // 0.0 -> 1.0
+                const t = (i - 1) / (count - 1);
                 const pal = PALETTES[(i - 1) % PALETTES.length];
                 const tier = i <= 5 ? 'easy' : (i <= 15 ? 'warm' : (i <= 30 ? 'mid' : 'hard'));
                 arr.push({
@@ -352,6 +366,7 @@
                     tier,
                     speed: Number((4.8 + t * 6.4).toFixed(2)),
                     target: i === 1 ? 10 : Math.round(12 + t * 48),
+                    coinsTotal: 14 + i, // Уровень 1 = 15 монет, каждый следующий +1
                     gapMin: Math.round(230 - t * 95),
                     gapRnd: Math.round(115 - t * 55),
                     primary: pal.primary,
@@ -376,15 +391,17 @@
         }
 
         let bestScore = parseInt(safeGet('gd_best_score', '0'), 10) || 0;
+        let totalCoins = parseInt(safeGet('gd_total_coins', '0'), 10) || 0;
         let completedLevels = {};
         try { completedLevels = JSON.parse(safeGet('gd_completed_50', '{}')) || {}; } catch (_) {}
         let currentLevelIndex = 0;
-        let currentPage = 0; // 0..4 (по 10 уровней)
+        let currentPage = 0;
         let soundEnabled = true;
 
         function updateStatsUI() {
             bestEl.textContent = bestScore;
             homeBestEl.textContent = bestScore;
+            homeCoinsEl.textContent = totalCoins;
             const doneCount = Object.keys(completedLevels).filter((k) => Number(k) <= 50 && completedLevels[k]).length;
             homeDoneEl.textContent = doneCount;
         }
@@ -477,7 +494,7 @@
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = 'lvl-btn' + (idx === currentLevelIndex ? ' active' : '') + (completedLevels[lvl.id] ? ' done' : '');
-                btn.innerHTML = `${lvl.id}<span>${lvl.target}</span>`;
+                btn.innerHTML = `${lvl.id}<span>🪙${lvl.coinsTotal}</span>`;
                 btn.addEventListener('click', (e) => {
                     e.stopPropagation();
                     currentLevelIndex = idx;
@@ -517,12 +534,19 @@
         window.addEventListener('resize', resizeCanvas);
         resizeCanvas();
 
+        // Состояния: HOME | PLAYING | PORTAL_IN | PAUSED | GAMEOVER | WIN
         let gameState = 'HOME';
         let score = 0;
+        let levelCoins = 0;
+        let coinsSpawned = 0;
         const GRAVITY = 0.85;
         const JUMP_FORCE = -14.8;
         const PAD_FORCE = -19.2;
         let gameSpeed = LEVELS[0].speed;
+
+        // Воронка времени
+        let portal = null;
+        let portalAnim = 0;
 
         const player = {
             x: 80,
@@ -530,6 +554,7 @@
             prevY: 0,
             size: 38,
             vy: 0,
+            scale: 1,
             isGrounded: false,
             rotation: 0,
             trail: [],
@@ -545,6 +570,7 @@
                 this.y = groundY - this.size;
                 this.prevY = this.y;
                 this.vy = 0;
+                this.scale = 1;
                 this.rotation = 0;
                 this.isGrounded = true;
                 this.trail = [];
@@ -554,6 +580,7 @@
                     ctx.save();
                     ctx.translate(t.x + this.size / 2, t.y + this.size / 2);
                     ctx.rotate(t.rot);
+                    ctx.scale(this.scale, this.scale);
                     ctx.globalAlpha = (i / this.trail.length) * 0.3;
                     ctx.fillStyle = lvl.primary;
                     ctx.fillRect(-this.size / 2, -this.size / 2, this.size, this.size);
@@ -563,6 +590,7 @@
                 ctx.save();
                 ctx.translate(this.x + this.size / 2, this.y + this.size / 2);
                 ctx.rotate(this.rotation);
+                ctx.scale(this.scale, this.scale);
                 ctx.shadowBlur = 16;
                 ctx.shadowColor = lvl.accent;
                 ctx.fillStyle = lvl.primary;
@@ -584,7 +612,8 @@
         let entities = [];
         let particles = [];
         let bgOffset = 0;
-        let nextSpawnX = 320;
+        let nextSpawnX = 300;
+        let coinPulse = 0;
 
         function createParticles(x, y, count, color) {
             for (let i = 0; i < count; i++) {
@@ -602,7 +631,14 @@
             }
         }
 
+        function spawnCoin(x, y, lvl) {
+            if (coinsSpawned >= lvl.coinsTotal) return;
+            entities.push({ kind: 'coin', x, y, r: 15, collected: false });
+            coinsSpawned++;
+        }
+
         function spawnPattern(lvl) {
+            if (portal) return;
             const sx = canvas.width + 60;
             let pool;
             if (lvl.tier === 'easy') {
@@ -620,46 +656,78 @@
 
             if (p === 'spike') {
                 entities.push({ kind: 'spike', x: sx, y: groundY - 36, w: 34, h: 36 });
+                spawnCoin(sx + 17, groundY - 96, lvl);
                 endX = sx + 120;
             } else if (p === 'doubleSpike') {
                 entities.push({ kind: 'spike', x: sx, y: groundY - 38, w: 34, h: 38 });
                 entities.push({ kind: 'spike', x: sx + 32, y: groundY - 38, w: 34, h: 38 });
+                spawnCoin(sx + 12, groundY - 102, lvl);
+                spawnCoin(sx + 54, groundY - 102, lvl);
                 endX = sx + 150;
             } else if (p === 'platform') {
                 entities.push({ kind: 'solid', x: sx, y: groundY - 40, w: 140, h: 40 });
                 if (lvl.tier !== 'easy') {
                     entities.push({ kind: 'spike', x: sx + 54, y: groundY - 74, w: 30, h: 34 });
+                    spawnCoin(sx + 69, groundY - 122, lvl);
+                } else {
+                    spawnCoin(sx + 38, groundY - 72, lvl);
+                    spawnCoin(sx + 98, groundY - 72, lvl);
                 }
                 endX = sx + 210;
             } else if (p === 'stairs') {
                 entities.push({ kind: 'solid', x: sx, y: groundY - 38, w: 66, h: 38 });
                 entities.push({ kind: 'solid', x: sx + 66, y: groundY - 76, w: 74, h: 76 });
+                spawnCoin(sx + 33, groundY - 72, lvl);
+                spawnCoin(sx + 103, groundY - 110, lvl);
                 endX = sx + 210;
             } else if (p === 'stairsHigh') {
                 entities.push({ kind: 'solid', x: sx, y: groundY - 38, w: 60, h: 38 });
                 entities.push({ kind: 'solid', x: sx + 60, y: groundY - 78, w: 60, h: 78 });
                 entities.push({ kind: 'solid', x: sx + 168, y: groundY - 78, w: 92, h: 24 });
                 entities.push({ kind: 'spike', x: sx + 126, y: groundY - 36, w: 34, h: 36 });
+                spawnCoin(sx + 90, groundY - 112, lvl);
+                spawnCoin(sx + 214, groundY - 112, lvl);
                 endX = sx + 310;
             } else if (p === 'pit') {
                 const pw = lvl.tier === 'warm' ? 88 : 108;
                 entities.push({ kind: 'pit', x: sx, w: pw });
+                spawnCoin(sx + pw / 2, groundY - 96, lvl);
                 endX = sx + pw + 120;
             } else if (p === 'pipe') {
                 entities.push({ kind: 'solid', x: sx, y: groundY - 62, w: 50, h: 62, isPipe: true });
+                spawnCoin(sx + 25, groundY - 102, lvl);
                 endX = sx + 160;
             } else if (p === 'pipeSpike') {
                 entities.push({ kind: 'solid', x: sx, y: groundY - 58, w: 48, h: 58, isPipe: true });
                 entities.push({ kind: 'spike', x: sx + 88, y: groundY - 36, w: 34, h: 36 });
+                spawnCoin(sx + 24, groundY - 98, lvl);
+                spawnCoin(sx + 105, groundY - 98, lvl);
                 endX = sx + 190;
             } else if (p === 'padJump') {
                 entities.push({ kind: 'pad', x: sx, y: groundY - 12, w: 46, h: 12, used: false });
                 entities.push({ kind: 'solid', x: sx + 96, y: groundY - 104, w: 100, h: 24 });
+                spawnCoin(sx + 126, groundY - 138, lvl);
+                spawnCoin(sx + 168, groundY - 138, lvl);
                 endX = sx + 250;
+            }
+
+            // Если до конца уровня монет всё ещё не хватает — добавляем монету на дорожку
+            const remainingScore = Math.max(1, lvl.target - score);
+            if (lvl.coinsTotal - coinsSpawned > remainingScore * 1.1) {
+                spawnCoin(endX - 24, groundY - 34, lvl);
             }
 
             entities.push({ kind: 'score', x: endX - 50, passed: false });
             nextSpawnX = lvl.gapMin + Math.random() * lvl.gapRnd;
+        }
+
+        function spawnTimePortal() {
+            portal = {
+                x: canvas.width + 90,
+                y: groundY - 68,
+                r: 52,
+                angle: 0
+            };
         }
 
         function isOverPit(px, pw) {
@@ -670,7 +738,18 @@
             return false;
         }
 
+        function collectCoin(e) {
+            if (e.collected) return;
+            e.collected = true;
+            levelCoins++;
+            totalCoins++;
+            levelCoinsEl.textContent = levelCoins;
+            safeSet('gd_total_coins', String(totalCoins));
+            createParticles(e.x, e.y, 10, '#ffd700');
+        }
+
         function updateGame(lvl) {
+            coinPulse += 0.08;
             player.prevY = player.y;
             player.vy += GRAVITY;
             player.y += player.vy;
@@ -691,12 +770,21 @@
                             safeSet('gd_best_score', String(bestScore));
                             updateStatsUI();
                         }
-                        if (score >= lvl.target) {
-                            levelComplete();
-                            return;
+                        if (score >= lvl.target && !portal) {
+                            spawnTimePortal();
                         }
                     }
                     if (e.x < -100) entities.splice(i, 1);
+                    continue;
+                }
+
+                if (e.kind === 'coin') {
+                    const dx = (player.x + player.size / 2) - e.x;
+                    const dy = (player.y + player.size / 2) - e.y;
+                    if (!e.collected && Math.hypot(dx, dy) < e.r + player.size * 0.55) {
+                        collectCoin(e);
+                    }
+                    if (e.collected || e.x < -40) entities.splice(i, 1);
                     continue;
                 }
 
@@ -738,6 +826,18 @@
                 }
             }
 
+            if (portal) {
+                portal.x -= gameSpeed;
+                portal.angle += 0.14;
+                const pdx = (player.x + player.size / 2) - portal.x;
+                if (pdx >= -portal.r * 0.8) {
+                    gameState = 'PORTAL_IN';
+                    portalAnim = 0;
+                    createParticles(portal.x, portal.y, 26, lvl.primary);
+                    return;
+                }
+            }
+
             if (player.y + player.size >= groundY && player.vy >= 0) {
                 if (!isOverPit(player.x, player.size)) {
                     player.y = groundY - player.size;
@@ -761,8 +861,78 @@
             player.trail.push({ x: player.x, y: player.y, rot: player.rotation });
             if (player.trail.length > 10) player.trail.shift();
 
-            nextSpawnX -= gameSpeed;
-            if (nextSpawnX <= 0) spawnPattern(lvl);
+            if (!portal) {
+                nextSpawnX -= gameSpeed;
+                if (nextSpawnX <= 0) spawnPattern(lvl);
+            }
+        }
+
+        function updatePortalAnimation() {
+            if (!portal) return;
+            portalAnim += 0.032;
+            portal.angle += 0.28;
+            const targetX = portal.x - player.size / 2;
+            const targetY = portal.y - player.size / 2;
+            player.x += (targetX - player.x) * 0.18;
+            player.y += (targetY - player.y) * 0.18;
+            player.rotation += 0.35;
+            player.scale = Math.max(0.05, 1 - portalAnim * 1.15);
+
+            if (portalAnim >= 1) {
+                levelComplete();
+            }
+        }
+
+        function drawPortal(lvl) {
+            if (!portal) return;
+            ctx.save();
+            ctx.translate(portal.x, portal.y);
+            for (let ring = 0; ring < 4; ring++) {
+                ctx.save();
+                ctx.rotate(portal.angle * (ring % 2 === 0 ? 1 : -1.3) + ring * 0.7);
+                const r = portal.r - ring * 10;
+                ctx.strokeStyle = ring % 2 === 0 ? lvl.primary : lvl.accent;
+                ctx.lineWidth = 4 - ring * 0.5;
+                ctx.shadowBlur = 22;
+                ctx.shadowColor = ring % 2 === 0 ? lvl.primary : lvl.accent;
+                ctx.beginPath();
+                ctx.arc(0, 0, Math.max(6, r), 0, Math.PI * 1.6);
+                ctx.stroke();
+                ctx.restore();
+            }
+            const core = ctx.createRadialGradient(0, 0, 2, 0, 0, portal.r * 0.85);
+            core.addColorStop(0, 'rgba(255,255,255,0.9)');
+            core.addColorStop(0.45, 'rgba(0,255,255,0.35)');
+            core.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = core;
+            ctx.beginPath();
+            ctx.arc(0, 0, portal.r * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawCoin(e) {
+            const pulse = 1 + Math.sin(coinPulse + e.x * 0.04) * 0.08;
+            ctx.save();
+            ctx.translate(e.x, e.y);
+            ctx.scale(pulse, pulse);
+            ctx.shadowBlur = 14;
+            ctx.shadowColor = '#ffd700';
+            ctx.fillStyle = '#ffcc00';
+            ctx.beginPath();
+            ctx.arc(0, 0, e.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = '#fff5a6';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#3b2600';
+            ctx.font = 'bold 11px Segoe UI, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('CS', 0, 0.5);
+            ctx.restore();
         }
 
         function drawGear(x, y, r, teeth, angle, color, alpha) {
@@ -799,7 +969,7 @@
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             bgShapes.forEach((s) => {
-                if (gameState === 'PLAYING') {
+                if (gameState === 'PLAYING' || gameState === 'PORTAL_IN') {
                     s.angle += s.rotSpeed;
                     s.x -= gameSpeed * s.speedFactor;
                     if (s.x + s.size < -30) {
@@ -906,6 +1076,8 @@
                     ctx.shadowColor = '#ffdd00';
                     ctx.fillRect(e.x, e.y, e.w, e.h);
                     ctx.shadowBlur = 0;
+                } else if (e.kind === 'coin' && !e.collected) {
+                    drawCoin(e);
                 }
             });
         }
@@ -937,8 +1109,12 @@
             if (gameState === 'PLAYING') {
                 updateGame(lvl);
                 updateParticles();
+            } else if (gameState === 'PORTAL_IN') {
+                updatePortalAnimation();
+                updateParticles();
             }
             drawEntities(lvl);
+            drawPortal(lvl);
             player.draw(lvl);
             drawParticles();
             requestAnimationFrame(loop);
@@ -949,6 +1125,7 @@
             stopMusic();
             entities = [];
             particles = [];
+            portal = null;
             uiLayer.style.display = 'none';
             pauseOverlay.classList.add('hidden');
             resultOverlay.classList.add('hidden');
@@ -963,7 +1140,13 @@
             const lvl = LEVELS[currentLevelIndex];
             gameState = 'PLAYING';
             score = 0;
+            levelCoins = 0;
+            coinsSpawned = 0;
+            portal = null;
+            portalAnim = 0;
             scoreEl.textContent = '0';
+            levelCoinsEl.textContent = '0';
+            levelCoinsTotalEl.textContent = String(lvl.coinsTotal);
             progressBar.style.width = '0%';
             levelLabel.textContent = `УРОВЕНЬ ${lvl.id} • ${lvl.name.toUpperCase()}`;
             gameSpeed = lvl.speed;
@@ -984,7 +1167,7 @@
             if (gameState === 'PLAYING') {
                 gameState = 'PAUSED';
                 stopMusic();
-                pauseSubtitle.textContent = `Уровень ${LEVELS[currentLevelIndex].id} • ${score} / ${LEVELS[currentLevelIndex].target}`;
+                pauseSubtitle.textContent = `Уровень ${LEVELS[currentLevelIndex].id} • 🪙 ${levelCoins}/${LEVELS[currentLevelIndex].coinsTotal}`;
                 pauseOverlay.classList.remove('hidden');
             } else if (gameState === 'PAUSED') {
                 gameState = 'PLAYING';
@@ -1001,7 +1184,7 @@
             resultTitle.textContent = 'ПОРАЖЕНИЕ';
             resultTitle.style.color = '#ff0055';
             resultTitle.style.textShadow = '0 0 20px #ff0055';
-            resultSubtitle.textContent = `Уровень ${lvl.id}: ${score} / ${lvl.target}`;
+            resultSubtitle.textContent = `Уровень ${lvl.id}: ${score} / ${lvl.target} • 🪙 CS: ${levelCoins}/${lvl.coinsTotal}`;
             resultActionBtn.textContent = 'ЕЩЁ РАЗ';
             resultActionBtn.onclick = startGame;
             resultOverlay.classList.remove('hidden');
@@ -1014,20 +1197,19 @@
             completedLevels[lvl.id] = true;
             safeSet('gd_completed_50', JSON.stringify(completedLevels));
             updateStatsUI();
-            createParticles(player.x + player.size / 2, player.y + player.size / 2, 34, '#00ffaa');
 
             if (currentLevelIndex < LEVELS.length - 1) {
                 currentLevelIndex++;
                 resultTitle.textContent = `УРОВЕНЬ ${lvl.id} ПРОЙДЕН!`;
                 resultTitle.style.color = '#00ffaa';
                 resultTitle.style.textShadow = '0 0 20px #00ffaa';
-                resultSubtitle.textContent = `Дальше: Уровень ${LEVELS[currentLevelIndex].id}`;
+                resultSubtitle.textContent = `Собрано CS: ${levelCoins}/${lvl.coinsTotal} • Дальше: Уровень ${LEVELS[currentLevelIndex].id}`;
                 resultActionBtn.textContent = 'СЛЕДУЮЩИЙ';
             } else {
                 resultTitle.textContent = 'ПОБЕДА! 50/50';
                 resultTitle.style.color = '#00ffff';
                 resultTitle.style.textShadow = '0 0 20px #00ffff';
-                resultSubtitle.textContent = 'Все 50 уровней пройдены!';
+                resultSubtitle.textContent = `Все уровни пройдены! Всего CS: ${totalCoins}`;
                 resultActionBtn.textContent = 'ЗАНОВО';
                 currentLevelIndex = 0;
             }
