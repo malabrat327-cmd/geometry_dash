@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Dash</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #080812;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            background: radial-gradient(circle at center, #141432 0%, #080814 100%);
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+        }
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            pointer-events: auto;
+        }
+        .score-box {
+            color: #00ffff;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(0, 255, 255, 0.7);
+        }
+        .best-box {
+            color: #ff00ff;
+            font-size: 18px;
+            text-shadow: 0 0 10px rgba(255, 0, 255, 0.7);
+        }
+        #menu-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(8, 8, 20, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+        h1 {
+            color: #00ffff;
+            font-size: 48px;
+            margin: 0 0 10px 0;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            text-shadow: 0 0 20px #00ffff, 0 0 40px #ff00ff;
+            text-align: center;
+        }
+        .sub-title {
+            color: #8892b0;
+            font-size: 16px;
+            margin-bottom: 40px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        .btn {
+            background: linear-gradient(135deg, #00f0ff, #ff007f);
+            color: #fff;
+            border: none;
+            padding: 16px 48px;
+            font-size: 22px;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            pointer-events: auto;
+            box-shadow: 0 0 25px rgba(0, 240, 255, 0.5);
+            transition: transform 0.1s, box-shadow 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .btn:active {
+            transform: scale(0.95);
+            box-shadow: 0 0 15px rgba(255, 0, 127, 0.7);
+        }
+        .hint {
+            margin-top: 25px;
+            color: #555c75;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-layer">
+        <div class="hud-top">
+            <div class="score-box">ОЧКИ: <span id="current-score">0</span></div>
+            <div class="best-box">РЕКОРД: <span id="best-score">0</span></div>
+        </div>
+    </div>
+
+    <div id="menu-overlay">
+        <h1 id="menu-title">NEON DASH</h1>
+        <div class="sub-title" id="menu-subtitle">Tap to jump & survive</div>
+        <button class="btn" id="start-btn">СТАРТ</button>
+        <div class="hint">Нажмите на экран, чтобы прыгнуть</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const startBtn = document.getElementById('start-btn');
+        const menuOverlay = document.getElementById('menu-overlay');
+        const menuTitle = document.getElementById('menu-title');
+        const menuSubtitle = document.getElementById('menu-subtitle');
+        const scoreEl = document.getElementById('current-score');
+        const bestEl = document.getElementById('best-score');
+
+        // Адаптация экрана под мобильные устройства
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Настройки и физика игры
+        let gameState = 'MENU'; // MENU, PLAYING, GAMEOVER
+        let score = 0;
+        let bestScore = parseInt(localStorage.getItem('gd_best_score')) || 0;
+        bestEl.textContent = bestScore;
+
+        const GRAVITY = 0.85;
+        const JUMP_FORCE = -14.5;
+        let gameSpeed = 7.5;
+        const SPEED_INCREMENT = 0.0004;
+
+        // Игрок (Куб)
+        const player = {
+            x: 120,
+            y: 0,
+            size: 40,
+            vy: 0,
+            rotation: 0,
+            isGrounded: false,
+            trail: [],
+            color: '#00ffff',
+            glowColor: '#ff00ff',
+            pulse: 0,
+            jump() {
+                if (this.isGrounded) {
+                    this.vy = JUMP_FORCE;
+                    this.isGrounded = false;
+                    createJumpParticles(this.x + this.size / 2, this.y + this.size);
+                }
+            },
+            reset() {
+                this.y = canvas.height - 150 - this.size;
+                this.vy = 0;
+                this.rotation = 0;
+                this.isGrounded = true;
+                this.trail = [];
+            },
+            update(groundY) {
+                this.vy += GRAVITY;
+                this.y += this.vy;
+
+                // Столкновение с полом
+                if (this.y + this.size >= groundY) {
+                    this.y = groundY - this.size;
+                    this.vy = 0;
+                    this.isGrounded = true;
+                    // Плавное выравнивание угла к ближайшим 90 градусам при приземлении
+                    let targetRot = Math.round(this.rotation / (Math.PI / 2)) * (Math.PI / 2);
+                    this.rotation += (targetRot - this.rotation) * 0.3;
+                } else {
+                    // Вращение в воздухе
+                    this.rotation += 0.09;
+                }
+
+                // Шлейф (Trail)
+                this.trail.push({ x: this.x, y: this.y, rot: this.rotation });
+                if (this.trail.length > 12) this.trail.shift();
+
+                this.pulse += 0.05;
+            },
+            draw() {
+                // Отрисовка шлейфа
+                this.trail.forEach((t, i) => {
+                    ctx.save();
+                    ctx.translate(t.x + this.size / 2, t.y + this.size / 2);
+                    ctx.rotate(t.rot);
+                    ctx.fillStyle = `rgba(0, 255, 255, ${i / this.trail.length * 0.35})`;
+                    ctx.strokeStyle = `rgba(255, 0, 255, ${i / this.trail.length * 0.25})`;
+                    ctx.lineWidth = 2;
+                    ctx.fillRect(-this.size / 2, -this.size / 2, this.size, this.size);
+                    ctx.strokeRect(-this.size / 2, -this.size / 2, this.size, this.size);
+                    ctx.restore();
+                });
+
+                // Сам куб
+                ctx.save();
+                ctx.translate(this.x + this.size / 2, this.y + this.size / 2);
+                ctx.rotate(this.rotation);
+
+                // Свечение неоновое
+                ctx.shadowBlur = 15 + Math.sin(this.pulse) * 5;
+                ctx.shadowColor = this.glowColor;
+
+                // Внешний квадрат
+                ctx.fillStyle = this.color;
+                ctx.fillRect(-this.size / 2, -this.size / 2, this.size, this.size);
+
+                // Внутренний узор (фирменное лицо/орнамент куба GD)
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#080818';
+                ctx.fillRect(-this.size / 2 + 6, -this.size / 2 + 6, this.size - 12, this.size - 12);
+
+                ctx.fillStyle = '#ff00ff';
+                // "Глаза"
+                ctx.fillRect(-this.size / 4, -this.size / 4, 8, 8);
+                ctx.fillRect(this.size / 4 - 8, -this.size / 4, 8, 8);
+                // "Рот / узор"
+                ctx.fillRect(-this.size / 4, this.size / 6, this.size / 2, 6);
+
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-this.size / 2 + 2, -this.size / 2 + 2, this.size - 4, this.size - 4);
+
+                ctx.restore();
+            }
+        };
+
+        // Препятствия и частицы
+        let obstacles = [];
+        let particles = [];
+        let groundY = 0;
+        let bgOffset = 0;
+
+        function createJumpParticles(x, y) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 6 - 2,
+                    vy: -Math.random() * 3 - 1,
+                    size: Math.random() * 4 + 2,
+                    color: '#00ffff',
+                    life: 1,
+                    decay: 0.05
+                });
+            }
+        }
+
+        function createExplosion(x, y) {
+            for (let i = 0; i < 35; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 8 + 3;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    size: Math.random() * 6 + 3,
+                    color: i % 2 === 0 ? '#ff007f' : '#00ffff',
+                    life: 1,
+                    decay: 0.02
+                });
+            }
+        }
+
+        function spawnObstacle() {
+            const types = ['spike', 'double-spike', 'block-spike'];
+            const type = types[Math.floor(Math.random() * types.length)];
+            
+            if (type === 'spike') {
+                obstacles.push({
+                    type: 'spike',
+                    x: canvas.width + 50,
+                    width: 40,
+                    height: 42,
+                    passed: false
+                });
+            } else if (type === 'double-spike') {
+                obstacles.push({
+                    type: 'double-spike',
+                    x: canvas.width + 50,
+                    width: 75,
+                    height: 42,
+                    passed: false
+                });
+            } else {
+                // Блок + шип сверху
+                obstacles.push({
+                    type: 'block-spike',
+                    x: canvas.width + 50,
+                    width: 44,
+                    height: 44,
+                    passed: false
+                });
+            }
+        }
+
+        let obstacleTimer = 0;
+        let minSpawnInterval = 85;
+
+        function updateObstacles() {
+            obstacleTimer++;
+            if (obstacleTimer > minSpawnInterval + Math.random() * 60) {
+                spawnObstacle();
+                obstacleTimer = 0;
+            }
+
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const obs = obstacles[i];
+                obs.x -= gameSpeed;
+
+                // Начисление очков
+                if (!obs.passed && obs.x < player.x) {
+                    obs.passed = true;
+                    score++;
+                    scoreEl.textContent = score;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestEl.textContent = bestScore;
+                        localStorage.setItem('gd_best_score', bestScore);
+                    }
+                }
+
+                // Удаление ушедших за экран
+                if (obs.x + obs.width < 0) {
+                    obstacles.splice(i, 1);
+                    continue;
+                }
+
+                // Коллизия (проверка столкновения)
+                if (checkCollision(player, obs)) {
+                    gameOver();
+                }
+            }
+        }
+
+        function checkCollision(p, o) {
+            // Упрощённая полигональная / bounding box проверка для шипов
+            const margin = 5; // Смягчение для приятного геймплея
+            const px = p.x + margin;
+            const py = p.y + margin;
+            const pw = p.size - margin * 2;
+            const ph = p.size - margin * 2;
+
+            if (o.type === 'spike' || o.type === 'double-spike') {
+                // Пересечение прямоугольника игрока и треугольника шипа
+                return (px + pw > o.x + 4 && px < o.x + o.width - 4 && py + ph > groundY - o.height);
+            } else if (o.type === 'block-spike') {
+                return (px + pw > o.x && px < o.x + o.width && py + ph > groundY - o.height);
+            }
+            return false;
+        }
+
+        function drawObstacles() {
+            obstacles.forEach(o => {
+                ctx.save();
+                if (o.type === 'spike') {
+                    ctx.shadowBlur = 12;
+                    ctx.shadowColor = '#ff0055';
+                    ctx.fillStyle = '#ff0055';
+                    ctx.beginPath();
+                    ctx.moveTo(o.x, groundY);
+                    ctx.lineTo(o.x + o.width / 2, groundY - o.height);
+                    ctx.lineTo(o.x + o.width, groundY);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Неоновый внутренний контур
+                    ctx.shadowBlur = 0;
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(o.x + 5, groundY);
+                    ctx.lineTo(o.x + o.width / 2, groundY - o.height + 6);
+                    ctx.lineTo(o.x + o.width - 5, groundY);
+                    ctx.closePath();
+                    ctx.stroke();
+
+                } else if (o.type === 'double-spike') {
+                    ctx.shadowBlur = 12;
+                    ctx.shadowColor = '#ff3300';
+                    ctx.fillStyle = '#ff3300';
+
+                    // Первый шип
+                    ctx.beginPath();
+                    ctx.moveTo(o.x, groundY);
+                    ctx.lineTo(o.x + 22, groundY - o.height);
+                    ctx.lineTo(o.x + 42, groundY);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Второй шип
+                    ctx.beginPath();
+                    ctx.moveTo(o.x + 35, groundY);
+                    ctx.lineTo(o.x + 57, groundY - o.height);
+                    ctx.lineTo(o.x + o.width, groundY);
+                    ctx.closePath();
+                    ctx.fill();
+
+                } else if (o.type === 'block-spike') {
+                    ctx.shadowBlur = 12;
+                    ctx.shadowColor = '#ffcc00';
+                    ctx.fillStyle = '#ffaa00';
+
+                    // Куб-препятствие
+                    ctx.fillRect(o.x, groundY - o.height, o.width, o.height);
+                    ctx.fillStyle = '#181204';
+                    ctx.fillRect(o.x + 4, groundY - o.height + 4, o.width - 8, o.height - 8);
+
+                    ctx.shadowBlur = 0;
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.strokeRect(o.x + 2, groundY - o.height + 2, o.width - 4, o.height - 4);
+                }
+                ctx.restore();
+            });
+        }
+
+        function updateParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= p.decay;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        function drawParticles() {
+            particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1.0;
+        }
+
+        // Задний фон и земля
+        function drawBackground() {
+            groundY = canvas.height - 140;
+            bgOffset -= gameSpeed * 0.2;
+            if (bgOffset <= -200) bgOffset = 0;
+
+            // Сетка фона (параллакс)
+            ctx.strokeStyle = 'rgba(0, 255, 255, 0.05)';
+            ctx.lineWidth = 1;
+            const gridSize = 60;
+            for (let x = bgOffset; x < canvas.width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, groundY);
+                ctx.stroke();
+            }
+            for (let y = 0; y < groundY; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+
+            // Далёкие горы/декорации
+            ctx.fillStyle = 'rgba(10, 10, 30, 0.6)';
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            for (let x = 0; x <= canvas.width + 100; x += 100) {
+                const h = Math.sin(x * 0.005 + bgOffset * 0.01) * 40 + 120;
+                ctx.lineTo(x, groundY - h);
+            }
+            ctx.lineTo(canvas.width, groundY);
+            ctx.closePath();
+            ctx.fill();
+
+            // Светящаяся линия пола
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#00f0ff';
+            ctx.fillStyle = '#0a0a20';
+            ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+
+            ctx.fillStyle = '#00f0ff';
+            ctx.fillRect(0, groundY, canvas.width, 6);
+
+            // Нижние неоновые полосы пола
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = 'rgba(255, 0, 255, 0.2)';
+            ctx.lineWidth = 3;
+            for (let y = groundY + 25; y < canvas.height; y += 30) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+        }
+
+        // Игровой цикл
+        function loop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            drawBackground();
+
+            if (gameState === 'PLAYING') {
+                gameSpeed += SPEED_INCREMENT;
+                player.update(groundY);
+                updateObstacles();
+            }
+
+            updateParticles();
+            
+            player.draw();
+            drawObstacles();
+            drawParticles();
+
+            requestAnimationFrame(loop);
+        }
+
+        function startGame() {
+            gameState = 'PLAYING';
+            score = 0;
+            scoreEl.textContent = score;
+            gameSpeed = 7.5;
+            obstacles = [];
+            particles = [];
+            player.reset();
+            menuOverlay.style.display = 'none';
+        }
+
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            createExplosion(player.x + player.size / 2, player.y + player.size / 2);
+            menuTitle.textContent = "КОНЕЦ ИГРЫ";
+            menuTitle.style.color = "#ff0055";
+            menuTitle.style.textShadow = "0 0 20px #ff0055";
+            menuSubtitle.textContent = `Вы набрали: ${score} | Лучший: ${bestScore}`;
+            startBtn.textContent = "ЕЩЁ РАЗ";
+            menuOverlay.style.display = 'flex';
+        }
+
+        // Управление (касание экрана / пробел / клик)
+        function triggerJump(e) {
+            if (e) e.preventDefault();
+            if (gameState === 'PLAYING') {
+                player.jump();
+            }
+        }
+
+        window.addEventListener('touchstart', triggerJump, { passive: false });
+        window.addEventListener('mousedown', (e) => {
+            if (e.target.id !== 'start-btn') triggerJump(e);
+        });
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'ArrowUp') {
+                triggerJump(e);
+            }
+        });
+
+        startBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            startGame();
+        });
+
+        // Запуск анимации
+        loop();
+    </script>
+</body>
+</html>
