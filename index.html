@@ -277,7 +277,7 @@
             <button type="button" class="btn" id="start-btn">ИГРАТЬ</button>
             <button type="button" class="btn secondary" id="home-sound-btn">ЗВУК: ВКЛ</button>
         </div>
-        <div class="hint">Своя музыка: audio/level1.mp3 … audio/level50.mp3</div>
+        <div class="hint">Музыка: audio/level1.mp3 … level50.mp3 • Монетка: audio/coin.mp3</div>
     </div>
 
     <!-- Меню паузы -->
@@ -366,7 +366,7 @@
                     tier,
                     speed: Number((4.8 + t * 6.4).toFixed(2)),
                     target: i === 1 ? 10 : Math.round(12 + t * 48),
-                    coinsTotal: 14 + i, // Уровень 1 = 15 монет, каждый следующий +1
+                    coinsTotal: 14 + i,
                     gapMin: Math.round(230 - t * 95),
                     gapRnd: Math.round(115 - t * 55),
                     primary: pal.primary,
@@ -411,9 +411,76 @@
         const bgAudio = new Audio();
         bgAudio.loop = true;
         bgAudio.volume = 0.55;
+        let coinAudioAvailable = true;
         let audioCtx = null;
         let synthTimer = null;
         let synthStep = 0;
+        let lastCoinTime = 0;
+        let coinCombo = 0;
+
+        function ensureAudioCtx() {
+            if (!audioCtx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) return null;
+                audioCtx = new AC();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+            return audioCtx;
+        }
+
+        function playCoinSynth() {
+            const ctxAudio = ensureAudioCtx();
+            if (!ctxAudio) return;
+            const now = ctxAudio.currentTime;
+            if (now - lastCoinTime < 0.75) {
+                coinCombo = Math.min(6, coinCombo + 1);
+            } else {
+                coinCombo = 0;
+            }
+            lastCoinTime = now;
+
+            const semitoneBoost = Math.pow(2, coinCombo / 12);
+            const osc1 = ctxAudio.createOscillator();
+            const osc2 = ctxAudio.createOscillator();
+            const gain = ctxAudio.createGain();
+
+            osc1.type = 'sine';
+            osc2.type = 'triangle';
+            osc1.frequency.setValueAtTime(987.77 * semitoneBoost, now);
+            osc1.frequency.setValueAtTime(1318.51 * semitoneBoost, now + 0.065);
+            osc2.frequency.setValueAtTime(1975.53 * semitoneBoost, now);
+            osc2.frequency.setValueAtTime(2637.02 * semitoneBoost, now + 0.065);
+
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.14, now + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+            osc1.connect(gain);
+            osc2.connect(gain);
+            gain.connect(ctxAudio.destination);
+
+            osc1.start(now);
+            osc2.start(now);
+            osc1.stop(now + 0.27);
+            osc2.stop(now + 0.27);
+        }
+
+        function playCoinSound() {
+            if (!soundEnabled) return;
+            if (coinAudioAvailable) {
+                const sfx = new Audio('audio/coin.mp3');
+                sfx.volume = 0.75;
+                const p = sfx.play();
+                if (p && typeof p.catch === 'function') {
+                    p.catch(() => {
+                        coinAudioAvailable = false;
+                        playCoinSynth();
+                    });
+                    return;
+                }
+            }
+            playCoinSynth();
+        }
 
         function stopMusic() {
             try { bgAudio.pause(); } catch (_) {}
@@ -422,27 +489,23 @@
 
         function startSynthFallback(lvl) {
             if (!soundEnabled) return;
-            if (!audioCtx) {
-                const AC = window.AudioContext || window.webkitAudioContext;
-                if (!AC) return;
-                audioCtx = new AC();
-            }
-            if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+            const ctxAudio = ensureAudioCtx();
+            if (!ctxAudio) return;
             const stepMs = Math.max(95, Math.round((60 / lvl.bpm) * 500));
             synthStep = 0;
             if (synthTimer) clearInterval(synthTimer);
             synthTimer = setInterval(() => {
                 if (!soundEnabled || gameState !== 'PLAYING') return;
-                const now = audioCtx.currentTime;
-                const osc = audioCtx.createOscillator();
-                const gain = audioCtx.createGain();
+                const now = ctxAudio.currentTime;
+                const osc = ctxAudio.createOscillator();
+                const gain = ctxAudio.createGain();
                 const freq = lvl.scale[synthStep % lvl.scale.length] * (synthStep % 8 === 7 ? 1.5 : 1);
                 osc.type = lvl.id <= 5 ? 'sine' : (synthStep % 2 === 0 ? 'sawtooth' : 'triangle');
                 osc.frequency.setValueAtTime(freq, now);
                 gain.gain.setValueAtTime(lvl.id <= 5 ? 0.04 : 0.055, now);
                 gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
                 osc.connect(gain);
-                gain.connect(audioCtx.destination);
+                gain.connect(ctxAudio.destination);
                 osc.start(now);
                 osc.stop(now + 0.17);
                 synthStep++;
@@ -534,7 +597,6 @@
         window.addEventListener('resize', resizeCanvas);
         resizeCanvas();
 
-        // Состояния: HOME | PLAYING | PORTAL_IN | PAUSED | GAMEOVER | WIN
         let gameState = 'HOME';
         let score = 0;
         let levelCoins = 0;
@@ -544,7 +606,6 @@
         const PAD_FORCE = -19.2;
         let gameSpeed = LEVELS[0].speed;
 
-        // Воронка времени
         let portal = null;
         let portalAnim = 0;
 
@@ -711,7 +772,6 @@
                 endX = sx + 250;
             }
 
-            // Если до конца уровня монет всё ещё не хватает — добавляем монету на дорожку
             const remainingScore = Math.max(1, lvl.target - score);
             if (lvl.coinsTotal - coinsSpawned > remainingScore * 1.1) {
                 spawnCoin(endX - 24, groundY - 34, lvl);
@@ -745,6 +805,7 @@
             totalCoins++;
             levelCoinsEl.textContent = levelCoins;
             safeSet('gd_total_coins', String(totalCoins));
+            playCoinSound();
             createParticles(e.x, e.y, 10, '#ffd700');
         }
 
@@ -1142,6 +1203,7 @@
             score = 0;
             levelCoins = 0;
             coinsSpawned = 0;
+            coinCombo = 0;
             portal = null;
             portalAnim = 0;
             scoreEl.textContent = '0';
