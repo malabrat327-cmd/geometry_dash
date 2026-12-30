@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Neon Dash — 10 Levels</title>
+    <title>Neon Dash — 50 Levels</title>
     <style>
         * {
             box-sizing: border-box;
@@ -95,13 +95,13 @@
         .overlay {
             position: absolute;
             inset: 0;
-            background: rgba(7, 7, 18, 0.9);
+            background: rgba(7, 7, 18, 0.92);
             display: flex;
             flex-direction: column;
             justify-content: center;
             align-items: center;
             z-index: 20;
-            padding: 20px;
+            padding: 18px;
             overflow-y: auto;
         }
         .overlay.hidden {
@@ -109,7 +109,7 @@
         }
         h1 {
             color: #00ffff;
-            font-size: 36px;
+            font-size: 34px;
             margin: 0 0 6px 0;
             text-transform: uppercase;
             letter-spacing: 3px;
@@ -118,9 +118,33 @@
         }
         .sub-title {
             color: #a2accb;
-            font-size: 14px;
-            margin-bottom: 18px;
+            font-size: 13px;
+            margin-bottom: 14px;
             text-align: center;
+        }
+        .page-tabs {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 360px;
+        }
+        .page-btn {
+            background: rgba(18, 22, 48, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #c5d0f5;
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        .page-btn.active {
+            border-color: #00ffff;
+            color: #00ffff;
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.35);
         }
         .levels-grid {
             display: grid;
@@ -128,15 +152,15 @@
             gap: 8px;
             width: 100%;
             max-width: 360px;
-            margin-bottom: 20px;
+            margin-bottom: 16px;
         }
         .lvl-btn {
             background: rgba(18, 22, 48, 0.92);
             border: 1px solid rgba(255, 255, 255, 0.22);
             color: #e4e9ff;
             border-radius: 12px;
-            padding: 10px 4px;
-            font-size: 15px;
+            padding: 9px 4px;
+            font-size: 14px;
             font-weight: 700;
             cursor: pointer;
             display: flex;
@@ -162,7 +186,7 @@
         .btn-stack {
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 10px;
             width: 100%;
             max-width: 260px;
         }
@@ -170,8 +194,8 @@
             background: linear-gradient(135deg, #00f0ff, #ff007f);
             color: #fff;
             border: none;
-            padding: 14px 32px;
-            font-size: 18px;
+            padding: 13px 30px;
+            font-size: 17px;
             font-weight: 700;
             border-radius: 50px;
             cursor: pointer;
@@ -192,13 +216,13 @@
         .stats-row {
             display: flex;
             gap: 16px;
-            margin-bottom: 16px;
+            margin-bottom: 12px;
             color: #cbd5ff;
             font-size: 13px;
             font-weight: 600;
         }
         .hint {
-            margin-top: 16px;
+            margin-top: 12px;
             color: #7d87a8;
             font-size: 12px;
             text-align: center;
@@ -230,18 +254,19 @@
 
     <!-- Главная страница -->
     <div class="overlay" id="home-overlay">
-        <h1 id="home-title">NEON DASH</h1>
-        <div class="sub-title" id="home-subtitle">Платформы • Лесенки • Трубы • Ямы • Батуты</div>
+        <h1>NEON DASH</h1>
+        <div class="sub-title">50 уровней • Плавный рост сложности</div>
         <div class="stats-row">
             <div>🏆 Рекорд: <span id="home-best">0</span></div>
-            <div>✅ Пройдено: <span id="home-done">0</span>/10</div>
+            <div>✅ Пройдено: <span id="home-done">0</span>/50</div>
         </div>
+        <div class="page-tabs" id="page-tabs"></div>
         <div class="levels-grid" id="levels-grid"></div>
         <div class="btn-stack">
             <button type="button" class="btn" id="start-btn">ИГРАТЬ</button>
             <button type="button" class="btn secondary" id="home-sound-btn">ЗВУК: ВКЛ</button>
         </div>
-        <div class="hint">Своя музыка: положите файлы audio/level1.mp3 … level10.mp3</div>
+        <div class="hint">Своя музыка: audio/level1.mp3 … audio/level50.mp3</div>
     </div>
 
     <!-- Меню паузы -->
@@ -255,7 +280,7 @@
         </div>
     </div>
 
-    <!-- Экран результата (Поражение / Победа) -->
+    <!-- Экран результата -->
     <div class="overlay hidden" id="result-overlay">
         <h1 id="result-title">ПОРАЖЕНИЕ</h1>
         <div class="sub-title" id="result-subtitle">Уровень 1</div>
@@ -284,6 +309,7 @@
         const resultActionBtn = document.getElementById('result-action-btn');
         const resultHomeBtn = document.getElementById('result-home-btn');
 
+        const pageTabs = document.getElementById('page-tabs');
         const levelsGrid = document.getElementById('levels-grid');
         const levelLabel = document.getElementById('level-label');
         const scoreEl = document.getElementById('current-score');
@@ -295,18 +321,52 @@
         const resultSubtitle = document.getElementById('result-subtitle');
         const progressBar = document.getElementById('progress-bar');
 
-        const LEVELS = [
-            { id: 1, name: 'Старт',      speed: 6.8,  target: 20, spawnMin: 86, spawnRnd: 38, primary: '#00ffff', accent: '#ff00ff', bg1: '#14143a', bg2: '#070714', mp3: 'audio/level1.mp3',  bpm: 112, scale: [220, 261.6, 329.6, 392] },
-            { id: 2, name: 'Импульс',    speed: 7.4,  target: 24, spawnMin: 80, spawnRnd: 36, primary: '#00ffaa', accent: '#00aaff', bg1: '#0d2630', bg2: '#050e16', mp3: 'audio/level2.mp3',  bpm: 118, scale: [246.9, 293.7, 370, 440] },
-            { id: 3, name: 'Вектор',     speed: 7.9,  target: 28, spawnMin: 74, spawnRnd: 32, primary: '#ffcc00', accent: '#ff4400', bg1: '#2a1a0d', bg2: '#120805', mp3: 'audio/level3.mp3',  bpm: 124, scale: [261.6, 311.1, 392, 466.2] },
-            { id: 4, name: 'Кристалл',   speed: 8.4,  target: 32, spawnMin: 70, spawnRnd: 30, primary: '#b366ff', accent: '#00ffff', bg1: '#211038', bg2: '#0b0518', mp3: 'audio/level4.mp3',  bpm: 128, scale: [293.7, 349.2, 440, 523.3] },
-            { id: 5, name: 'Реактор',    speed: 8.9,  target: 36, spawnMin: 66, spawnRnd: 28, primary: '#ff3366', accent: '#ffdd00', bg1: '#300d1c', bg2: '#12040a', mp3: 'audio/level5.mp3',  bpm: 132, scale: [329.6, 392, 493.9, 587.3] },
-            { id: 6, name: 'Синтез',     speed: 9.4,  target: 40, spawnMin: 62, spawnRnd: 26, primary: '#33ff77', accent: '#ff00cc', bg1: '#0c2b1e', bg2: '#04120c', mp3: 'audio/level6.mp3',  bpm: 136, scale: [220, 277.2, 329.6, 415.3] },
-            { id: 7, name: 'Турбо',      speed: 9.9,  target: 44, spawnMin: 58, spawnRnd: 24, primary: '#00b7ff', accent: '#ff6600', bg1: '#0c1f3a', bg2: '#040a18', mp3: 'audio/level7.mp3',  bpm: 142, scale: [246.9, 311.1, 370, 493.9] },
-            { id: 8, name: 'Шторм',      speed: 10.4, target: 48, spawnMin: 54, spawnRnd: 22, primary: '#ff00ff', accent: '#00ffcc', bg1: '#2e0b36', bg2: '#110316', mp3: 'audio/level8.mp3',  bpm: 146, scale: [261.6, 329.6, 392, 523.3] },
-            { id: 9, name: 'Овердрайв',  speed: 10.9, target: 52, spawnMin: 51, spawnRnd: 20, primary: '#ff5500', accent: '#00ffff', bg1: '#331208', bg2: '#140602', mp3: 'audio/level9.mp3',  bpm: 152, scale: [293.7, 370, 440, 587.3] },
-            { id: 10, name: 'Максимум',  speed: 11.4, target: 60, spawnMin: 48, spawnRnd: 18, primary: '#ffffff', accent: '#ff0055', bg1: '#241430', bg2: '#09040e', mp3: 'audio/level10.mp3', bpm: 160, scale: [329.6, 415.3, 493.9, 659.3] }
+        const PALETTES = [
+            { primary: '#00ffff', accent: '#ff00ff', bg1: '#12183a', bg2: '#060814' },
+            { primary: '#00ffaa', accent: '#00aaff', bg1: '#0c2630', bg2: '#050e16' },
+            { primary: '#ffcc00', accent: '#ff4400', bg1: '#291a0d', bg2: '#110805' },
+            { primary: '#b366ff', accent: '#00ffff', bg1: '#201038', bg2: '#0a0518' },
+            { primary: '#ff3366', accent: '#ffdd00', bg1: '#2e0d1c', bg2: '#11040a' },
+            { primary: '#33ff77', accent: '#ff00cc', bg1: '#0c2b1e', bg2: '#04120c' },
+            { primary: '#00b7ff', accent: '#ff6600', bg1: '#0c1f3a', bg2: '#040a18' },
+            { primary: '#ff00ff', accent: '#00ffcc', bg1: '#2c0b36', bg2: '#100316' }
         ];
+
+        const SCALES = [
+            [220, 261.6, 329.6, 392],
+            [246.9, 293.7, 370, 440],
+            [261.6, 311.1, 392, 466.2],
+            [293.7, 349.2, 440, 523.3],
+            [329.6, 392, 493.9, 587.3]
+        ];
+
+        function buildLevels(count) {
+            const arr = [];
+            for (let i = 1; i <= count; i++) {
+                const t = (i - 1) / (count - 1); // 0.0 -> 1.0
+                const pal = PALETTES[(i - 1) % PALETTES.length];
+                const tier = i <= 5 ? 'easy' : (i <= 15 ? 'warm' : (i <= 30 ? 'mid' : 'hard'));
+                arr.push({
+                    id: i,
+                    name: i === 1 ? 'Разминка' : (i === 50 ? 'Финал' : `Сектор ${i}`),
+                    tier,
+                    speed: Number((4.8 + t * 6.4).toFixed(2)),
+                    target: i === 1 ? 10 : Math.round(12 + t * 48),
+                    gapMin: Math.round(230 - t * 95),
+                    gapRnd: Math.round(115 - t * 55),
+                    primary: pal.primary,
+                    accent: pal.accent,
+                    bg1: pal.bg1,
+                    bg2: pal.bg2,
+                    mp3: `audio/level${i}.mp3`,
+                    bpm: Math.round(98 + t * 62),
+                    scale: SCALES[(i - 1) % SCALES.length]
+                });
+            }
+            return arr;
+        }
+
+        const LEVELS = buildLevels(50);
 
         function safeGet(key, fallback) {
             try { return localStorage.getItem(key) || fallback; } catch (_) { return fallback; }
@@ -317,14 +377,16 @@
 
         let bestScore = parseInt(safeGet('gd_best_score', '0'), 10) || 0;
         let completedLevels = {};
-        try { completedLevels = JSON.parse(safeGet('gd_completed', '{}')) || {}; } catch (_) {}
+        try { completedLevels = JSON.parse(safeGet('gd_completed_50', '{}')) || {}; } catch (_) {}
         let currentLevelIndex = 0;
+        let currentPage = 0; // 0..4 (по 10 уровней)
         let soundEnabled = true;
 
         function updateStatsUI() {
             bestEl.textContent = bestScore;
             homeBestEl.textContent = bestScore;
-            homeDoneEl.textContent = Object.keys(completedLevels).length;
+            const doneCount = Object.keys(completedLevels).filter((k) => Number(k) <= 50 && completedLevels[k]).length;
+            homeDoneEl.textContent = doneCount;
         }
         updateStatsUI();
 
@@ -349,7 +411,7 @@
                 audioCtx = new AC();
             }
             if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-            const stepMs = Math.round((60 / lvl.bpm) * 500);
+            const stepMs = Math.max(95, Math.round((60 / lvl.bpm) * 500));
             synthStep = 0;
             if (synthTimer) clearInterval(synthTimer);
             synthTimer = setInterval(() => {
@@ -358,9 +420,9 @@
                 const osc = audioCtx.createOscillator();
                 const gain = audioCtx.createGain();
                 const freq = lvl.scale[synthStep % lvl.scale.length] * (synthStep % 8 === 7 ? 1.5 : 1);
-                osc.type = synthStep % 2 === 0 ? 'sawtooth' : 'triangle';
+                osc.type = lvl.id <= 5 ? 'sine' : (synthStep % 2 === 0 ? 'sawtooth' : 'triangle');
                 osc.frequency.setValueAtTime(freq, now);
-                gain.gain.setValueAtTime(0.055, now);
+                gain.gain.setValueAtTime(lvl.id <= 5 ? 0.04 : 0.055, now);
                 gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
                 osc.connect(gain);
                 gain.connect(audioCtx.destination);
@@ -389,13 +451,33 @@
         soundBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleSound(); });
         homeSoundBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleSound(); });
 
+        function renderPageTabs() {
+            pageTabs.innerHTML = '';
+            for (let p = 0; p < 5; p++) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'page-btn' + (p === currentPage ? ' active' : '');
+                btn.textContent = `${p * 10 + 1}–${p * 10 + 10}`;
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    currentPage = p;
+                    renderPageTabs();
+                    renderLevels();
+                });
+                pageTabs.appendChild(btn);
+            }
+        }
+
         function renderLevels() {
             levelsGrid.innerHTML = '';
-            LEVELS.forEach((lvl, idx) => {
+            const start = currentPage * 10;
+            const slice = LEVELS.slice(start, start + 10);
+            slice.forEach((lvl) => {
+                const idx = lvl.id - 1;
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = 'lvl-btn' + (idx === currentLevelIndex ? ' active' : '') + (completedLevels[lvl.id] ? ' done' : '');
-                btn.innerHTML = `${lvl.id}<span>${lvl.target} шт</span>`;
+                btn.innerHTML = `${lvl.id}<span>${lvl.target}</span>`;
                 btn.addEventListener('click', (e) => {
                     e.stopPropagation();
                     currentLevelIndex = idx;
@@ -418,9 +500,9 @@
                     y: Math.random() * Math.max(180, groundY - 80) + 40,
                     size: 26 + Math.random() * 52,
                     angle: Math.random() * Math.PI * 2,
-                    rotSpeed: (Math.random() * 0.018 + 0.005) * (Math.random() > 0.5 ? 1 : -1),
-                    speedFactor: 0.12 + Math.random() * 0.25,
-                    alpha: 0.12 + Math.random() * 0.16,
+                    rotSpeed: (Math.random() * 0.016 + 0.004) * (Math.random() > 0.5 ? 1 : -1),
+                    speedFactor: 0.12 + Math.random() * 0.22,
+                    alpha: 0.12 + Math.random() * 0.15,
                     teeth: 6 + Math.floor(Math.random() * 6)
                 });
             }
@@ -435,7 +517,7 @@
         window.addEventListener('resize', resizeCanvas);
         resizeCanvas();
 
-        let gameState = 'HOME'; // HOME | PLAYING | PAUSED | GAMEOVER | WIN
+        let gameState = 'HOME';
         let score = 0;
         const GRAVITY = 0.85;
         const JUMP_FORCE = -14.8;
@@ -472,7 +554,7 @@
                     ctx.save();
                     ctx.translate(t.x + this.size / 2, t.y + this.size / 2);
                     ctx.rotate(t.rot);
-                    ctx.globalAlpha = (i / this.trail.length) * 0.32;
+                    ctx.globalAlpha = (i / this.trail.length) * 0.3;
                     ctx.fillStyle = lvl.primary;
                     ctx.fillRect(-this.size / 2, -this.size / 2, this.size, this.size);
                     ctx.restore();
@@ -499,16 +581,10 @@
             }
         };
 
-        // Элементы уровня:
-        // solid: { kind:'solid', x, y, w, h, color?, isPipe? }
-        // spike: { kind:'spike', x, y, w, h }
-        // pit:   { kind:'pit',   x, w }
-        // pad:   { kind:'pad',   x, y, w, h, used? }
-        // group: маркер счёта { kind:'score', x, passed }
         let entities = [];
         let particles = [];
         let bgOffset = 0;
-        let nextSpawnX = 480;
+        let nextSpawnX = 320;
 
         function createParticles(x, y, count, color) {
             for (let i = 0; i < count; i++) {
@@ -526,59 +602,64 @@
             }
         }
 
-        // Генератор паттернов препятствий (как в Geometry Dash)
         function spawnPattern(lvl) {
             const sx = canvas.width + 60;
-            const patterns = ['spike', 'doubleSpike', 'platform', 'stairs', 'pit', 'pipe', 'padJump'];
-            if (lvl.id >= 4) patterns.push('stairsHigh', 'pipeSpike');
-            const p = patterns[Math.floor(Math.random() * patterns.length)];
+            let pool;
+            if (lvl.tier === 'easy') {
+                pool = ['spike', 'platform', 'spike'];
+            } else if (lvl.tier === 'warm') {
+                pool = ['spike', 'platform', 'stairs', 'pit', 'pipe'];
+            } else if (lvl.tier === 'mid') {
+                pool = ['spike', 'doubleSpike', 'platform', 'stairs', 'pit', 'pipe', 'padJump'];
+            } else {
+                pool = ['spike', 'doubleSpike', 'platform', 'stairs', 'stairsHigh', 'pit', 'pipe', 'pipeSpike', 'padJump'];
+            }
 
+            const p = pool[Math.floor(Math.random() * pool.length)];
             let endX = sx + 160;
 
             if (p === 'spike') {
-                entities.push({ kind: 'spike', x: sx, y: groundY - 40, w: 38, h: 40 });
-                endX = sx + 110;
+                entities.push({ kind: 'spike', x: sx, y: groundY - 36, w: 34, h: 36 });
+                endX = sx + 120;
             } else if (p === 'doubleSpike') {
-                entities.push({ kind: 'spike', x: sx, y: groundY - 40, w: 36, h: 40 });
-                entities.push({ kind: 'spike', x: sx + 34, y: groundY - 40, w: 36, h: 40 });
-                endX = sx + 140;
-            } else if (p === 'platform') {
-                entities.push({ kind: 'solid', x: sx, y: groundY - 44, w: 120, h: 44 });
-                entities.push({ kind: 'spike', x: sx + 42, y: groundY - 80, w: 34, h: 36 });
-                endX = sx + 190;
-            } else if (p === 'stairs') {
-                entities.push({ kind: 'solid', x: sx, y: groundY - 38, w: 58, h: 38 });
-                entities.push({ kind: 'solid', x: sx + 58, y: groundY - 76, w: 58, h: 76 });
-                entities.push({ kind: 'solid', x: sx + 116, y: groundY - 114, w: 68, h: 114 });
-                entities.push({ kind: 'spike', x: sx + 196, y: groundY - 38, w: 34, h: 38 });
-                endX = sx + 280;
-            } else if (p === 'stairsHigh') {
-                entities.push({ kind: 'solid', x: sx, y: groundY - 40, w: 60, h: 40 });
-                entities.push({ kind: 'solid', x: sx + 60, y: groundY - 82, w: 60, h: 82 });
-                entities.push({ kind: 'solid', x: sx + 165, y: groundY - 82, w: 90, h: 24 });
-                entities.push({ kind: 'spike', x: sx + 122, y: groundY - 38, w: 36, h: 38 });
-                endX = sx + 300;
-            } else if (p === 'pit') {
-                const pw = 105 + Math.min(35, lvl.id * 3);
-                entities.push({ kind: 'pit', x: sx, w: pw });
-                endX = sx + pw + 110;
-            } else if (p === 'pipe') {
-                entities.push({ kind: 'solid', x: sx, y: groundY - 68, w: 52, h: 68, isPipe: true });
+                entities.push({ kind: 'spike', x: sx, y: groundY - 38, w: 34, h: 38 });
+                entities.push({ kind: 'spike', x: sx + 32, y: groundY - 38, w: 34, h: 38 });
                 endX = sx + 150;
-            } else if (p === 'pipeSpike') {
+            } else if (p === 'platform') {
+                entities.push({ kind: 'solid', x: sx, y: groundY - 40, w: 140, h: 40 });
+                if (lvl.tier !== 'easy') {
+                    entities.push({ kind: 'spike', x: sx + 54, y: groundY - 74, w: 30, h: 34 });
+                }
+                endX = sx + 210;
+            } else if (p === 'stairs') {
+                entities.push({ kind: 'solid', x: sx, y: groundY - 38, w: 66, h: 38 });
+                entities.push({ kind: 'solid', x: sx + 66, y: groundY - 76, w: 74, h: 76 });
+                endX = sx + 210;
+            } else if (p === 'stairsHigh') {
+                entities.push({ kind: 'solid', x: sx, y: groundY - 38, w: 60, h: 38 });
+                entities.push({ kind: 'solid', x: sx + 60, y: groundY - 78, w: 60, h: 78 });
+                entities.push({ kind: 'solid', x: sx + 168, y: groundY - 78, w: 92, h: 24 });
+                entities.push({ kind: 'spike', x: sx + 126, y: groundY - 36, w: 34, h: 36 });
+                endX = sx + 310;
+            } else if (p === 'pit') {
+                const pw = lvl.tier === 'warm' ? 88 : 108;
+                entities.push({ kind: 'pit', x: sx, w: pw });
+                endX = sx + pw + 120;
+            } else if (p === 'pipe') {
                 entities.push({ kind: 'solid', x: sx, y: groundY - 62, w: 50, h: 62, isPipe: true });
-                entities.push({ kind: 'spike', x: sx + 82, y: groundY - 40, w: 36, h: 40 });
-                entities.push({ kind: 'solid', x: sx + 148, y: groundY - 94, w: 52, h: 94, isPipe: true });
-                endX = sx + 260;
+                endX = sx + 160;
+            } else if (p === 'pipeSpike') {
+                entities.push({ kind: 'solid', x: sx, y: groundY - 58, w: 48, h: 58, isPipe: true });
+                entities.push({ kind: 'spike', x: sx + 88, y: groundY - 36, w: 34, h: 36 });
+                endX = sx + 190;
             } else if (p === 'padJump') {
                 entities.push({ kind: 'pad', x: sx, y: groundY - 12, w: 46, h: 12, used: false });
-                entities.push({ kind: 'solid', x: sx + 92, y: groundY - 108, w: 96, h: 24 });
-                entities.push({ kind: 'spike', x: sx + 54, y: groundY - 36, w: 32, h: 36 });
-                endX = sx + 240;
+                entities.push({ kind: 'solid', x: sx + 96, y: groundY - 104, w: 100, h: 24 });
+                endX = sx + 250;
             }
 
-            entities.push({ kind: 'score', x: endX - 60, passed: false });
-            nextSpawnX = Math.max(95, lvl.spawnMin * 2.2 + Math.random() * lvl.spawnRnd * 2.2);
+            entities.push({ kind: 'score', x: endX - 50, passed: false });
+            nextSpawnX = lvl.gapMin + Math.random() * lvl.gapRnd;
         }
 
         function isOverPit(px, pw) {
@@ -595,7 +676,6 @@
             player.y += player.vy;
             player.isGrounded = false;
 
-            // Движение объектов
             for (let i = entities.length - 1; i >= 0; i--) {
                 const e = entities[i];
                 e.x -= gameSpeed;
@@ -620,13 +700,12 @@
                     continue;
                 }
 
-                // Проверка на удаление за экраном
                 if (e.x + (e.w || 40) < -60) {
                     entities.splice(i, 1);
                     continue;
                 }
 
-                const m = 5;
+                const m = 6;
                 const px1 = player.x + m;
                 const px2 = player.x + player.size - m;
                 const py1 = player.y + m;
@@ -635,19 +714,17 @@
                 if (e.kind === 'solid') {
                     if (px2 > e.x && px1 < e.x + e.w && py2 > e.y && py1 < e.y + e.h) {
                         const prevBottom = player.prevY + player.size;
-                        // Приземление сверху на платформу / лесенку / трубу
-                        if (prevBottom <= e.y + 14 && player.vy >= 0) {
+                        if (prevBottom <= e.y + 15 && player.vy >= 0) {
                             player.y = e.y - player.size;
                             player.vy = 0;
                             player.isGrounded = true;
                         } else {
-                            // Боковой удар — поражение
                             gameOver();
                             return;
                         }
                     }
                 } else if (e.kind === 'spike') {
-                    if (px2 > e.x + 6 && px1 < e.x + e.w - 6 && py2 > e.y + 6 && py1 < e.y + e.h) {
+                    if (px2 > e.x + 7 && px1 < e.x + e.w - 7 && py2 > e.y + 7 && py1 < e.y + e.h) {
                         gameOver();
                         return;
                     }
@@ -661,7 +738,6 @@
                 }
             }
 
-            // Земля (с учётом ям)
             if (player.y + player.size >= groundY && player.vy >= 0) {
                 if (!isOverPit(player.x, player.size)) {
                     player.y = groundY - player.size;
@@ -670,13 +746,11 @@
                 }
             }
 
-            // Падение в яму
             if (player.y > canvas.height + 20) {
                 gameOver();
                 return;
             }
 
-            // Вращение куба
             if (player.isGrounded) {
                 const targetRot = Math.round(player.rotation / (Math.PI / 2)) * (Math.PI / 2);
                 player.rotation += (targetRot - player.rotation) * 0.35;
@@ -687,7 +761,6 @@
             player.trail.push({ x: player.x, y: player.y, rot: player.rotation });
             if (player.trail.length > 10) player.trail.shift();
 
-            // Спавн новых паттернов
             nextSpawnX -= gameSpeed;
             if (nextSpawnX <= 0) spawnPattern(lvl);
         }
@@ -770,7 +843,6 @@
                 ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
             }
 
-            // Пол (разбитый ямами)
             const pits = entities.filter((e) => e.kind === 'pit').sort((a, b) => a.x - b.x);
             let cursor = 0;
             const drawSeg = (x1, x2) => {
@@ -794,7 +866,6 @@
             entities.forEach((e) => {
                 if (e.kind === 'solid') {
                     if (e.isPipe) {
-                        // Неоновая труба
                         ctx.fillStyle = '#0f2d25';
                         ctx.strokeStyle = '#00ffaa';
                         ctx.lineWidth = 2.5;
@@ -802,13 +873,11 @@
                         ctx.shadowColor = '#00ffaa';
                         ctx.fillRect(e.x + 4, e.y + 16, e.w - 8, e.h - 16);
                         ctx.strokeRect(e.x + 4, e.y + 16, e.w - 8, e.h - 16);
-                        // Верхняя кромка трубы
                         ctx.fillStyle = '#144438';
                         ctx.fillRect(e.x, e.y, e.w, 16);
                         ctx.strokeRect(e.x, e.y, e.w, 16);
                         ctx.shadowBlur = 0;
                     } else {
-                        // Платформа / лесенка
                         ctx.shadowBlur = 10;
                         ctx.shadowColor = lvl.accent;
                         ctx.fillStyle = '#0e0b22';
@@ -816,7 +885,6 @@
                         ctx.strokeStyle = lvl.accent;
                         ctx.lineWidth = 2.5;
                         ctx.strokeRect(e.x + 1, e.y + 1, e.w - 2, e.h - 2);
-                        // Светлая верхняя грань (подсказка, что сюда можно встать)
                         ctx.fillStyle = lvl.primary;
                         ctx.fillRect(e.x + 2, e.y + 2, e.w - 4, 5);
                         ctx.shadowBlur = 0;
@@ -885,7 +953,9 @@
             pauseOverlay.classList.add('hidden');
             resultOverlay.classList.add('hidden');
             homeOverlay.classList.remove('hidden');
+            currentPage = Math.floor(currentLevelIndex / 10);
             updateStatsUI();
+            renderPageTabs();
             renderLevels();
         }
 
@@ -899,7 +969,7 @@
             gameSpeed = lvl.speed;
             entities = [];
             particles = [];
-            nextSpawnX = 240;
+            nextSpawnX = 280;
             resizeCanvas();
             player.reset();
 
@@ -942,7 +1012,7 @@
             stopMusic();
             const lvl = LEVELS[currentLevelIndex];
             completedLevels[lvl.id] = true;
-            safeSet('gd_completed', JSON.stringify(completedLevels));
+            safeSet('gd_completed_50', JSON.stringify(completedLevels));
             updateStatsUI();
             createParticles(player.x + player.size / 2, player.y + player.size / 2, 34, '#00ffaa');
 
@@ -951,13 +1021,13 @@
                 resultTitle.textContent = `УРОВЕНЬ ${lvl.id} ПРОЙДЕН!`;
                 resultTitle.style.color = '#00ffaa';
                 resultTitle.style.textShadow = '0 0 20px #00ffaa';
-                resultSubtitle.textContent = `Дальше: Уровень ${LEVELS[currentLevelIndex].id} (${LEVELS[currentLevelIndex].name})`;
+                resultSubtitle.textContent = `Дальше: Уровень ${LEVELS[currentLevelIndex].id}`;
                 resultActionBtn.textContent = 'СЛЕДУЮЩИЙ';
             } else {
-                resultTitle.textContent = 'ПОБЕДА! 10/10';
+                resultTitle.textContent = 'ПОБЕДА! 50/50';
                 resultTitle.style.color = '#00ffff';
                 resultTitle.style.textShadow = '0 0 20px #00ffff';
-                resultSubtitle.textContent = 'Все 10 уровней пройдены!';
+                resultSubtitle.textContent = 'Все 50 уровней пройдены!';
                 resultActionBtn.textContent = 'ЗАНОВО';
                 currentLevelIndex = 0;
             }
@@ -980,16 +1050,15 @@
         }, { passive: false });
 
         window.addEventListener('keydown', (e) => {
-            if (e.code === 'Space' || e.code === 'ArrowUp') {
-                if (gameState === 'PLAYING') {
-                    e.preventDefault();
-                    player.jump();
-                }
-            } else if (e.code === 'Escape' || e.code === 'KeyP') {
-                if (gameState === 'PLAYING' || gameState === 'PAUSED') togglePause();
+            if ((e.code === 'Space' || e.code === 'ArrowUp') && gameState === 'PLAYING') {
+                e.preventDefault();
+                player.jump();
+            } else if ((e.code === 'Escape' || e.code === 'KeyP') && (gameState === 'PLAYING' || gameState === 'PAUSED')) {
+                togglePause();
             }
         });
 
+        renderPageTabs();
         renderLevels();
         loop();
     </script>
